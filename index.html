@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Branch-and-Bound Interactive Solver</title>
+  <meta name="description" content="Interactive, step-by-step Branch-and-Bound solver for integer programs with a live search tree and feasible-region graph.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="page-head">
+  <div class="crumb">Foundations of Optimization · Extra Credit</div>
+  <h1>Branch-and-Bound Method for Integer Programming</h1>
+  <p class="lead">Write the integer program on the left, then run Branch-and-Bound one step at a time.
+    Each node solves an LP relaxation; watch the search tree grow, see how branching slices the feasible region,
+    and click any node to inspect it.</p>
+</header>
+
+<main class="layout">
+  <!-- ===================== LEFT: MODEL ===================== -->
+  <section class="col col-left">
+    <div class="card">
+      <h2>Objective function</h2>
+      <div class="row obj-row">
+        <select id="objSense" aria-label="Objective sense">
+          <option value="max">Maximize</option>
+          <option value="min">Minimize</option>
+        </select>
+        <span class="mvar">z =</span>
+        <input id="c1" class="num" type="number" step="any" value="8" aria-label="Objective coefficient of x1">
+        <span class="mvar">x<sub>1</sub> +</span>
+        <input id="c2" class="num" type="number" step="any" value="11" aria-label="Objective coefficient of x2">
+        <span class="mvar">x<sub>2</sub></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Subject to</h2>
+      <div id="consList"></div>
+      <button id="addCons" class="btn ghost small">Add constraint</button>
+      <div class="checks">
+        <label><input type="checkbox" checked disabled> <span>x₁, x₂ ≥ 0</span></label>
+        <label><input type="checkbox" id="int1" checked> <span>x₁ ∈ ℤ</span></label>
+        <label><input type="checkbox" id="int2" checked> <span>x₂ ∈ ℤ</span></label>
+      </div>
+      <p class="hint">Editing the model restarts the algorithm.</p>
+    </div>
+
+    <div class="card">
+      <h2>Problem formulation</h2>
+      <div id="formulation" class="formulation"></div>
+    </div>
+
+    <div class="card">
+      <h2>LP relaxation <span class="tag">root node</span></h2>
+      <p class="hint">Drop the integrality requirement and solve the continuous LP with the simplex method.
+        Its value is an upper bound (max) / lower bound (min) for the integer optimum.</p>
+      <div id="lpRelax"></div>
+    </div>
+
+    <div class="card">
+      <h2>Examples and settings</h2>
+      <select id="exampleSel" class="wide" aria-label="Load an example">
+        <option value="">Load an example…</option>
+      </select>
+      <div class="setting">
+        <label for="nodeRule">Node selection</label>
+        <select id="nodeRule">
+          <option value="dfs">Depth-first (LIFO)</option>
+          <option value="bfs">Breadth-first (FIFO)</option>
+          <option value="best">Best-bound</option>
+        </select>
+      </div>
+      <div class="setting">
+        <label for="branchRule">Branching variable</label>
+        <select id="branchRule">
+          <option value="most">Most fractional</option>
+          <option value="first">First fractional (lowest index)</option>
+          <option value="largest">Largest objective coefficient</option>
+        </select>
+      </div>
+      <div class="setting">
+        <label for="firstChild">Explore first</label>
+        <select id="firstChild">
+          <option value="down">Down branch (x ≤ ⌊v⌋)</option>
+          <option value="up">Up branch (x ≥ ⌈v⌉)</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== CENTER: TREE + GRAPH ===================== -->
+  <section class="col col-center">
+    <div class="card tree-card">
+      <div class="card-head">
+        <h2>Search tree</h2>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="tree-wrap" id="treeWrap"><svg id="treeSvg" role="img" aria-label="Branch and bound search tree"></svg></div>
+      <div class="tree-foot">
+        <label><input type="checkbox" id="fitTree" checked> Fit tree to panel</label>
+        <span class="hint">Click a node to inspect it. Node label <b>N3 · #4</b> = node 3, solved 4th.</span>
+      </div>
+    </div>
+
+    <div class="card graph-card">
+      <div class="card-head">
+        <h2 id="graphTitle">Feasible region</h2>
+        <div class="graph-opts">
+          <label><input type="checkbox" id="showLattice" checked> Integer points</label>
+          <label><input type="checkbox" id="showObj" checked> Objective line</label>
+          <label><input type="checkbox" id="showAllLP"> All LP optima</label>
+        </div>
+      </div>
+      <div class="graph-wrap"><svg id="graphSvg" viewBox="0 0 640 440" role="img" aria-label="Feasible region graph"></svg></div>
+      <p class="hint" id="graphHint"></p>
+    </div>
+  </section>
+
+  <!-- ===================== RIGHT: CONTROLS / INSPECTOR ===================== -->
+  <section class="col col-right">
+    <div class="card controls">
+      <div class="tabs" id="phaseTabs">
+        <span data-p="select">1. Select</span><span data-p="solve">2. Solve LP</span><span data-p="decide">3. Prune / Branch</span>
+      </div>
+      <div class="btn-grid">
+        <button id="btnBack" class="btn ghost" title="Undo one step (←)">← Back</button>
+        <button id="btnStep" class="btn primary" title="Next micro-step (→)">Next step →</button>
+        <button id="btnNode" class="btn" title="Finish processing one node (N)">Next node ⇥</button>
+        <button id="btnPlay" class="btn">▶ Auto-play</button>
+        <button id="btnRun" class="btn">Run to the end</button>
+        <button id="btnReset" class="btn ghost">Restart</button>
+      </div>
+      <div class="speed"><label for="speed">Auto-play speed</label><input type="range" id="speed" min="150" max="1500" step="50" value="700"></div>
+      <div class="status-strip">
+        <div><span>Step</span><b id="sStep">0</b></div>
+        <div><span>LPs solved</span><b id="sSolved">0</b></div>
+        <div><span>Open nodes</span><b id="sOpen">1</b></div>
+        <div><span>Incumbent z</span><b id="sInc">—</b></div>
+      </div>
+      <div class="msg" id="curMsg"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="inspTitle">Node inspector</h2>
+      <div id="inspector"></div>
+    </div>
+
+    <div class="card results" id="resultsCard">
+      <h2>Final results</h2>
+      <div id="results"><p class="hint">Results appear when the open list is empty. Press <b>Run to the end</b> to jump there.</p></div>
+    </div>
+
+    <div class="card">
+      <h2>Step log</h2>
+      <ol id="log" class="log"></ol>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  Branch-and-Bound logic, simplex LP solver, tree layout and graph are implemented from scratch in plain JavaScript (no libraries).
+  Keyboard: <kbd>→</kbd> next step · <kbd>←</kbd> back · <kbd>N</kbd> next node.
+</footer>
+
+<script src="js/lp.js"></script>
+<script src="js/bnb.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
